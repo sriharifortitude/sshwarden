@@ -106,6 +106,14 @@ func TestEffectiveSpellsRootLoginAsTheDefaultsDo(t *testing.T) {
 			t.Errorf("%q: %s", dump, out)
 		}
 	}
+	// A file that writes the other name still prints as the defaults spell it, as sshd -T does.
+	p := filepath.Join(t.TempDir(), "defaults.txt")
+	if err := os.WriteFile(p, []byte("permitrootlogin prohibit-password\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, out, _ := run(t, "PermitRootLogin without-password\n", "--defaults", p, "--effective", "-"); !strings.Contains(out, "permitrootlogin prohibit-password\t# (stdin):1") {
+		t.Errorf("without-password in the file: %s", out)
+	}
 	if RootLoginSpelling([]byte("PermitRootLogin Prohibit-Password\n")) != "prohibit-password" || RootLoginSpelling([]byte("permitrootlogin no\n")) != "" {
 		t.Error("RootLoginSpelling")
 	}

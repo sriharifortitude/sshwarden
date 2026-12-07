@@ -234,7 +234,8 @@ func EffectiveAs(e *sshd.Effective, rootLogin string) string {
 func dumpForm(k, v, rootLogin string) string {
 	switch k {
 	case "permitrootlogin":
-		if strings.EqualFold(v, "prohibit-password") {
+		// Two names for one setting: print whichever this sshd prints, whatever the file wrote.
+		if strings.EqualFold(v, "prohibit-password") || strings.EqualFold(v, "without-password") {
 			return rootLogin
 		}
 	case "loglevel":
