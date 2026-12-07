@@ -90,6 +90,27 @@ func TestEffectivePrintsWithoutPasswordAsSshdDoes(t *testing.T) {
 	}
 }
 
+// --effective spells PermitRootLogin as the sshd whose defaults were given does: OpenSSH 10.2
+// prints prohibit-password where 9.6 printed without-password.
+func TestEffectiveSpellsRootLoginAsTheDefaultsDo(t *testing.T) {
+	for dump, want := range map[string]string{
+		"permitrootlogin prohibit-password\npasswordauthentication yes\n": "permitrootlogin prohibit-password\t# default",
+		"permitrootlogin without-password\npasswordauthentication yes\n":  "permitrootlogin without-password\t# default",
+		"passwordauthentication yes\n":                                    "permitrootlogin without-password\t# default", // no say: 9.6's, as the built-in defaults
+	} {
+		p := filepath.Join(t.TempDir(), "defaults.txt")
+		if err := os.WriteFile(p, []byte(dump), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, out, _ := run(t, "", "--defaults", p, "--effective", "-"); !strings.Contains(out, want) {
+			t.Errorf("%q: %s", dump, out)
+		}
+	}
+	if RootLoginSpelling([]byte("PermitRootLogin Prohibit-Password\n")) != "prohibit-password" || RootLoginSpelling([]byte("permitrootlogin no\n")) != "" {
+		t.Error("RootLoginSpelling")
+	}
+}
+
 func TestDefaultsFile(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "defaults.txt")
 	if err := os.WriteFile(p, []byte("passwordauthentication no\nkbdinteractiveauthentication no\n"), 0o600); err != nil {

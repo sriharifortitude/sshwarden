@@ -125,6 +125,13 @@ sshd on the Windows machine this was built on, so it runs in CI. On OpenSSH 9.6p
 24.04), all 96 values sshwarden printed for the four fixtures matched `sshd -T` on the first
 run.
 
+When GitHub's runners moved to Ubuntu 26.04 (OpenSSH 10.2p1, December 2026), 94 of the 96
+matched. The other two were the same setting in two fixtures: `sshd -T` now prints
+PermitRootLogin's default as `prohibit-password`, where 9.6 printed `without-password`, the
+name the value had before OpenSSH 7.0. The two mean the same. `--effective` now spells it as
+the sshd behind `--defaults` does, and keeps 9.6's spelling with the built-in defaults. All
+four start-or-refuse predictions agreed throughout.
+
 That first run still failed twice, both times for reasons in the tests, not the tool. The
 `sshd -t` comparison ran under `set -o pipefail`, so sshwarden's own exit status decided the
 prediction. sshd rejected the legacy fixture over `Ciphers` inside a Match block, the line

@@ -80,6 +80,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 
 	defaults := sshd.BuiltinDefaults()
+	rootLogin := "without-password" // OpenSSH 9.6's sshd -T, like the built-in defaults
 	if *defaultsFile != "" {
 		data, err := os.ReadFile(*defaultsFile)
 		if err != nil {
@@ -89,6 +90,9 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		if defaults.FromDump(data) == 0 {
 			fmt.Fprintf(stderr, "sshwarden: %s has no sshd -T values\n", *defaultsFile)
 			return 2
+		}
+		if s := RootLoginSpelling(data); s != "" {
+			rootLogin = s
 		}
 	}
 
@@ -111,7 +115,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	eff := sshd.Resolve(cfg, defaults)
 
 	if *effective {
-		fmt.Fprint(stdout, Effective(eff))
+		fmt.Fprint(stdout, EffectiveAs(eff, rootLogin))
 		return 0
 	}
 
@@ -178,8 +182,30 @@ var effectiveKeys = []string{
 }
 
 // Effective prints the global settings sshd would use, one per line as sshd -T does, with
-// the file and line each came from.
+// the file and line each came from, spelled as OpenSSH 9.6 spells them (the built-in
+// defaults are 9.6's).
 func Effective(e *sshd.Effective) string {
+	return EffectiveAs(e, "without-password")
+}
+
+// RootLoginSpelling is how an sshd prints PermitRootLogin prohibit-password in sshd -T,
+// read from that sshd's own output. OpenSSH 9.6 (Ubuntu 24.04) prints the name the value
+// had before OpenSSH 7.0, "without-password"; OpenSSH 10.2 (Ubuntu 26.04) prints
+// "prohibit-password". It is "" if the output does not say.
+func RootLoginSpelling(dump []byte) string {
+	for _, line := range strings.Split(string(dump), "\n") {
+		k, v, _ := strings.Cut(strings.TrimSpace(line), " ")
+		if strings.EqualFold(k, "permitrootlogin") {
+			if v = strings.ToLower(strings.TrimSpace(v)); v == "without-password" || v == "prohibit-password" {
+				return v
+			}
+		}
+	}
+	return ""
+}
+
+// EffectiveAs is Effective, with PermitRootLogin prohibit-password printed as rootLogin.
+func EffectiveAs(e *sshd.Effective, rootLogin string) string {
 	var b strings.Builder
 	keys := append([]string(nil), effectiveKeys...)
 	sort.Strings(keys)
@@ -193,7 +219,7 @@ func Effective(e *sshd.Effective) string {
 			value = strings.Join(list, ",")
 		default:
 			value, from = e.Get(e.Global, k)
-			value = dumpForm(k, value)
+			value = dumpForm(k, value, rootLogin)
 		}
 		origin := "default"
 		if from != nil {
@@ -205,11 +231,11 @@ func Effective(e *sshd.Effective) string {
 }
 
 // dumpForm writes a value the way sshd -T prints it.
-func dumpForm(k, v string) string {
+func dumpForm(k, v, rootLogin string) string {
 	switch k {
 	case "permitrootlogin":
 		if strings.EqualFold(v, "prohibit-password") {
-			return "without-password"
+			return rootLogin
 		}
 	case "loglevel":
 		return strings.ToUpper(v)
