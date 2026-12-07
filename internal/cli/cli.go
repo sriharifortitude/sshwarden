@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime/debug"
 	"sort"
 	"strings"
 
@@ -14,8 +15,9 @@ import (
 	"github.com/sriharifortitude/sshwarden/internal/sshd"
 )
 
-// Version is the release.
-var Version = "0.1.0"
+// Version is set when linking a release; otherwise versionString reports the version Go
+// recorded for the module.
+var Version = "dev"
 
 const usage = `sshwarden: audit an sshd_config the way sshd reads it.
 
@@ -67,7 +69,7 @@ func Run(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		fmt.Fprint(stdout, usage)
 		return 0
 	case *showVersion:
-		fmt.Fprintf(stdout, "sshwarden %s\n", Version)
+		fmt.Fprintf(stdout, "sshwarden %s\n", versionString())
 		return 0
 	case len(paths) != 1:
 		fmt.Fprint(stderr, usage)
@@ -215,4 +217,17 @@ func dumpForm(k, v string) string {
 		return fmt.Sprint(rules.Seconds(v))
 	}
 	return strings.ToLower(v)
+}
+
+// versionString is the version set when linking, or else the one Go recorded for the module
+// the binary was built from: "v0.1.2" for go install ...@v0.1.2, or one made from the
+// repository's history for a local build.
+func versionString() string {
+	if Version != "dev" {
+		return Version
+	}
+	if bi, ok := debug.ReadBuildInfo(); ok && bi.Main.Version != "" && bi.Main.Version != "(devel)" {
+		return bi.Main.Version
+	}
+	return Version
 }
